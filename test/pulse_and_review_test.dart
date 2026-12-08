@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 // Flutter 3.50 deprecates this import; migrate with the app's dependency update.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -11,7 +11,6 @@ import 'package:khoroch_diary/core/l10n/app_strings.dart';
 import 'package:khoroch_diary/core/theme/app_theme.dart';
 import 'package:khoroch_diary/features/profile/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
 
 void main() {
   setUp(() {

@@ -1,8 +1,7 @@
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 // Flutter 3.50 deprecates this import; migrate to material_ui in a dedicated dependency update.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
 
 import 'core/config/pulse_config.dart';
 import 'core/l10n/app_strings.dart';

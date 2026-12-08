@@ -4,9 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'dart:async' show runZonedGuarded, unawaited;
 
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:smart_review_feedback/smart_review_feedback.dart';
 
 import 'app.dart';
 import 'core/config/pulse_config.dart';

@@ -1,8 +1,7 @@
-import 'package:app_pulse_kit/app_pulse_kit.dart';
+import 'package:smart_core/smart_core.dart';
 // Flutter 3.50 deprecates this import; migrate with the app's dependency update.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:smart_review_feedback/smart_review_feedback.dart';
 
 /// Central configuration for `app_pulse_kit` remote config and
 /// `smart_review_feedback` rating/feedback routing in Khoroch Diary.
