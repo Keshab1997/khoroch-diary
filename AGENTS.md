@@ -3,13 +3,13 @@
 Playbook for AI agents working in this repository. Read it once at the start of
 a session: everything here exists to keep the work moving without burning CI.
 
-<!-- flutter-builder:agent-pack:start v1.19.0 -->
+<!-- flutter-builder:agent-pack:start v1.19.2 -->
 ## Captain task or independent work?
 
 **Current playbook:** the captain assigns tasks directly in chat — there are no
 `BRIEF.md` / `task.json` files and no `arena/*` branch flow. The authoritative
-prompts live in `Keshab1997/agent-bootstrap`: root `CAPTAIN_PROMPT.md` (captain)
-and `WORKER_PROMPT.md` (workers).
+prompts live in `Keshab1997/agent-bootstrap`: root `CAPTAIN_PROMPT.md`
+(captain) and `WORKER_PROMPT.md` (workers).
 
 - Edit only the files listed in your task; run `python3 tool/preflight.py`
   before every push.
@@ -18,7 +18,8 @@ and `WORKER_PROMPT.md` (workers).
   (preflight + secret guard + stage-only-your-files + rebase-through-races).
 - **Never dispatch CI, open PRs, create branches/tags, or touch secrets,
   workflows, or repo settings** — the captain dispatches CI after your DONE
-  report.
+  report. `tool/see_screen.py` and `tool/ci_watch.py` dispatch or watch CI:
+  captain-side only.
 - Report DONE with the pushed sha and the exact check you ran; report
   `BLOCKED` with the failing command otherwise.
 
@@ -69,7 +70,7 @@ python3 /home/user/agent-bootstrap/fast.py push <repo> -m "fix(scope): what chan
 | `flutter test test/<file>_test.dart` (via flutter-bootstrap) | 40 s once per session, then seconds | the Dart change that file covers |
 | `flutter analyze` or the full `flutter test` | ~20 s / 1–3 min | shared surfaces, risky diffs, or when the human asks |
 | `python3 tool/local_screenshots.py --shot <name>` | one `flutter test` run, ~1 s per screen, no CI | every widget change you want to see |
-| `python3 tool/see_screen.py` | one CI run | before and after a UI change |
+| `python3 tool/see_screen.py` | one CI run | **captain only** — workers never dispatch CI; use `local_screenshots.py` |
 | The human's CI run | the human's attention + a runner | once per finished batch — never per edit |
 
 Pick the cheapest check that actually covers the change. Building the whole app
@@ -112,41 +113,45 @@ change:
 
 1. **Edit** the smallest diff that does one thing.
 2. **`python3 tool/preflight.py`** — 1 second, no SDK. Fix what it reports.
-3. **Commit and push to `main`.**
-   `python3 /home/user/agent-bootstrap/fast.py push <repo> -m "…" -- <files>`
-   does preflight, the secret guard, the commit and the push in one call.
-   Repeat for each small change; every commit goes straight to `main`.
+3. **Commit and push to `main`.** `python3 /home/user/agent-bootstrap/fast.py push <repo> -m "…" -- <files>`
+   does preflight, the secret guard, the commit and the push in one call
+   (staging only the files you list). Repeat for each small change; every
+   commit goes straight to `main`.
 4. **Do not wait for CI mid-batch.** Keep working.
-5. **When the batch is ready, report DONE with the shas — the captain
-   dispatches CI once per batch.**
+5. **When the batch is ready, report DONE with the shas** — the captain
+   dispatches CI once per batch (`python3 /home/user/agent-bootstrap/ci_dispatch.py`);
+   workers never dispatch. `python3 tool/ci_watch.py` (pack tool) prints the
+   conclusion of every workflow plus the interesting lines of failed ones —
+   captain-side reading.
 
 Rules of thumb: a CI run per push wastes the most time; push freely, run CI once
 per batch. When a red run does arrive, read the log before editing — guessing at
 a red build doubles the rounds.
 
-### The same independent loop as one command
+### The one-command push
 
-`/home/user/agent-bootstrap/fast.py push` performs preflight, the secret guard,
-the commit and the push in a single call:
+Worker tasks go through `fast.py push` so the remote race-retry and
+file-scoped staging always apply:
 
 ```bash
-python3 /home/user/agent-bootstrap/fast.py push <repo> -m "fix(profile): guard a null avatar" -- <files>
-python3 /home/user/agent-bootstrap/fast.py push <repo> -m "chore: wip" --no-preflight -- <files>   # only when preflight findings are deliberate
+python3 /home/user/agent-bootstrap/fast.py push <repo> -m "fix(profile): guard a null avatar" -- lib/profile.dart
+python3 /home/user/agent-bootstrap/fast.py push <repo> -m "chore: wip" -- lib/a.dart lib/b.dart   # stage only these files
 ```
+
+`tool/agent_loop.py` (pack) is the older equivalent for purely local commits;
+prefer `fast.py push` for anything heading to the remote.
 
 It refuses, before touching the repository, when
 
 - a staged file looks like a credential (`.env`, `*.jks`, `*.keystore`, `*.pem`,
   `key.properties`, `google-services.json`, `secrets/**`, …) — a refusal costs
   one edit, a leaked keystore costs a rotation;
-- `preflight.py` reports anything — use `--no-preflight` only when the findings
-  are deliberate.
+- `preflight.py` reports anything — fix the findings; only truly deliberate
+  ones may be overridden (say so in the report).
 
-It commits on the current branch (normally `main`) and pushes there, staging
-only the files you name; no branch, no pull request. If another worker pushed
-first it retries with `git pull --rebase` and re-pushes — it never force-pushes
-and aborts cleanly on a real conflict (report `BLOCKED`). It verifies the remote
-SHA after pushing, which is the sha you quote in your DONE report.
+It commits on the current branch (`main`) and pushes there; no branch, no
+pull request. On a real conflict it aborts cleanly (rebase abort) — never
+force-push; report `BLOCKED` instead.
 
 ## Seeing a screen — look, do not guess
 
@@ -172,10 +177,9 @@ python3 tool/local_screenshots.py                      # all of them
 * A shot that renders as a red error page is telling you the truth: a missing
   mock, a missing font, a missing `setUp`. Fix the shot, not the screenshot tool.
 
-For independent work with the human's CI approval, `tool/see_screen.py` can
-photograph the pushed web build instead of a local test. It dispatches CI,
-waits for the run, downloads the images and prints their paths. Then open
-those images to verify the screen:
+`tool/see_screen.py` photographs the pushed web build — but it **dispatches
+CI**, so it is captain-side only. Workers verify screens with
+`tool/local_screenshots.py` (above, no CI). Captains use:
 
 ```bash
 python3 tool/see_screen.py --route /settings           # one screen
@@ -222,7 +226,7 @@ python3 tool/see_screen.py --route /settings --wait-ms 12000   # slow first fram
 | You ask the human to run CI | CI once, for the whole batch |
 | `flutter analyze` / `flutter test` (via flutter-bootstrap) | nothing on GitHub — 40 s to install once per session, then seconds to minutes |
 | `local_screenshots.py` | nothing on GitHub — local `flutter test` only |
-| `see_screen.py` | the UI-screenshots workflow, once per call |
+| `see_screen.py` | the UI-screenshots workflow, once per call — **captain only** |
 | a workflow with a `paths:` filter that your change misses | **nothing** — see below |
 
 A project's Dart job is often path-filtered (e.g. `paths: lib/features/x/**`)
@@ -281,9 +285,9 @@ rejects a request that still carries the `Authorization` header
 
 - **Small, focused diffs.** One concern per commit; conventional commit
   messages (`fix(profile): …`, `feat(cv): …`, `chore(ci): …`).
-- **Push lane:** every worker pushes `main` directly via `fast.py push`
-  (staged files only). Batch small changes; the captain dispatches CI once
-  at the end.
+- **Use the authorized lane.** Captain workers checkpoint only `arena/*`.
+  Independent work can push to `main` when explicitly authorized. Batch small
+  changes and let the human run CI once at the end.
 - **Secrets never enter git:** `google-services.json`, `android/key.properties`,
   `*.jks` / `*.keystore`, `.pem`, tokens. CI receives them from repository
   secrets. Do not add them to the repo to "make CI pass".
@@ -310,10 +314,49 @@ dependencies):
 | Local reminders, daily streak nudges & job/exam deadline alerts (Quiet Hours, EN/বাংলা permission pre-dialog) | [`smart_notify_kit`](https://github.com/Keshab1997/smart_notify_kit) | Includes `ReminderSettingsTile`, multi-offset deadline alerts & `FakeNotificationBackend` for tests. |
 | Branded WhatsApp / Status PNG share cards (Quiz Score, Job Alert, Expense Summary, Streak) | [`smart_share_card`](https://github.com/Keshab1997/smart_share_card) | Zero third-party dependencies; `SmartShareCardController.capturePng()` exports crisp 3x PNG bytes + EN/বাংলা captions. |
 | 1st-launch EN/বাংলা onboarding walkthrough + automatic version-aware "What's New" sheet | [`smart_onboarding_kit`](https://github.com/Keshab1997/smart_onboarding_kit) | Live EN/বাংলা toggle inside onboarding slides; `WhatsNewSheet.showIfNeeded()` shows once per version upgrade. |
+| Offline crash & error ring-buffer with API-key/Bearer/email scrubbing & breadcrumbs | [`smart_crash_diagnostics_kit`](https://github.com/Keshab1997/smart_crash_diagnostics_kit) | Zero Firebase; `CrashDiagnosticsController.init(...)` + `DiagnosticsSettingsTile` & `DiagnosticsInspectorSheet` (EN + বাংলা, 1-tap Copy Debug Log). |
+| Salted SHA-256 PIN & pluggable biometric app lock with auto-lock on background | [`smart_app_lock_kit`](https://github.com/Keshab1997/smart_app_lock_kit) | `AppLockController`, `AppLockGate`, `PinSetupSheet` & `AppLockSettingsTile` (EN + বাংলা); `CallbackBiometricBackend` + `FakeBiometricBackend` for tests. |
+| Pure-Dart Bangla & `₹`/`৳` crash-safe PDF reports, POS receipts & multi-page scan PDFs | [`smart_pdf_export_kit`](https://github.com/Keshab1997/smart_pdf_export_kit) | `SmartPdfExporter.buildLedgerReport` / `buildReceipt` / `buildScannedDocument`, `PdfFontPack` & `PdfExportButton` (EN + বাংলা). |
+| Daily streaks, automatic freeze shields, XP leveling & 7-day activity strip | [`smart_streaks_gamify_kit`](https://github.com/Keshab1997/smart_streaks_gamify_kit) | Zero native plugins; `StreakController`, `StreakBannerCard` & `StreakCompactChip` with বাংলা digits (`StreakStrings.bn()`). |
+| Pro upgrade paywall, 24h rewarded ad-free pass & offline SHA-256 promo/VIP codes | [`smart_paywall_pro_kit`](https://github.com/Keshab1997/smart_paywall_pro_kit) | `SmartPaywallController` (1-line `onEntitlementChanged` sync with `smart_ad_kit`), `SmartPaywallSheet`, `ProStatusSettingsTile` & `FakeBillingBackend`. |
+| EN/বাংলা Text-to-Speech & Speech-to-Text with script detection, danda (`।`) chunking & speed presets | [`smart_voice_speech_kit`](https://github.com/Keshab1997/smart_voice_speech_kit) | `SmartVoiceController`, `SpeakIconButton`, `VoiceSettingsTile` (`0.75x`/`1.0x`/`1.25x`), `CallbackVoiceBackend` & `FakeVoiceBackend`. |
+| Play Store Privacy/Terms viewer, domain disclaimers, mandatory AI output flag/report & 2-step Delete All Data | [`smart_legal_consent_kit`](https://github.com/Keshab1997/smart_legal_consent_kit) | `LegalConsentController`, `DomainDisclaimerBanner` (`general`/`medical`/`financial`/`aiGenerated`), `AiReportFlagButton`, `AiOutputReportSheet` & `LegalSettingsSection` (EN + বাংলা). |
+| Daily free AI quota limiter, rewarded-ad credit boost, SHA-256 prompt cache & AI chat UI | [`smart_ai_chat_kit`](https://github.com/Keshab1997/smart_ai_chat_kit) | `AiQuotaController`, `AiPromptCache` (0-token repeat answers), `AiChatController`, `FakeAiBackend` & `AiChatView` (EN + বাংলা). |
+| NPCI `upi://pay` QR generator, shareable payment card & GST/discount/bill-split calculator | [`smart_upi_qr_kit`](https://github.com/Keshab1997/smart_upi_qr_kit) | `UpiUriBuilder`, pure-Dart `UpiQrMatrixView`, `UpiPaymentCard` & `InvoiceCalculator` (CGST/SGST, split, cash change; EN + বাংলা). |
+| Zero-dependency pure-Dart `CustomPainter` bar, donut, trend sparkline & progress ring charts | [`smart_charts_stats_kit`](https://github.com/Keshab1997/smart_charts_stats_kit) | `SmartBarChart`, `SmartDonutChart`, `SmartTrendSparkline`, `SmartProgressRing` & `ChartValueFormatter` (বাংলা digits + `₹`/`৳` Lakh/Crore). |
+| MCQ exam engine with negative marking, persistent mistake bank & SM-2 flashcards | [`smart_quiz_flashcard_kit`](https://github.com/Keshab1997/smart_quiz_flashcard_kit) | `QuizSessionController` (`-0.25`/`-0.33` support), `MistakeBank`, `FlashcardDeckController` (SM-2), `McqQuestionCard` & `FlashcardFlipCard` (EN + বাংলা). |
+| Pure-Dart image resizer, EXIF orientation fix, B&W scan filter & AI token-saver Base64 compressor | [`smart_image_prep_kit`](https://github.com/Keshab1997/smart_image_prep_kit) | `SmartImagePreprocessor.prepareBytes` (`aiFast` / `documentBw` / `highQuality`), `ImagePrepModeSelector` & `ImagePrepStatsBadge` (EN + বাংলা). |
+| Excel Bangla-safe UTF-8 BOM CSV import/export & WhatsApp due-reminder/khata message builder | [`smart_csv_whatsapp_kit`](https://github.com/Keshab1997/smart_csv_whatsapp_kit) | `SmartCsvCodec` (`\uFEFF` BOM for intact Bangla in Excel), `WhatsAppTemplateBuilder` (`wa.me` links) & `WhatsAppReminderCard` (EN + বাংলা). |
+| Casual Flutter game HUD, persistent high-score/coin wallet, pause/game-over & rewarded revive | [`smart_game_hud_kit`](https://github.com/Keshab1997/smart_game_hud_kit) | `GameHudController`, `GameTopHudBar` & `GameOverOverlayCard` with 1-per-run rewarded-ad revive hook (EN + বাংলা). |
+| Offline-to-cloud sync engine with outbox compaction, HLC conflict resolution & delta pull cursors | [`smart_cloud_sync_kit`](https://github.com/Keshab1997/smart_cloud_sync_kit) | `SmartCloudSyncController`, `InMemoryCloudAdapter`, `CloudSyncStatusPill` & `CloudSyncSettingsTile` (EN + বাংলা; works over Supabase, Firebase, or REST). |
+| Zero-Gradle Supabase Auth (Email/OTP/Guest + Play Store account deletion), PostgREST & RLS SQL | [`smart_supabase_kit`](https://github.com/Keshab1997/smart_supabase_kit) | `SmartSupabaseController` (Safe-Boot offline fallback when `SUPABASE_URL` is unset), `SupabaseRlsTemplates.generateStarterSql()`, `SupabaseAuthSheet` & `SupabaseAccountCard` (EN + বাংলা). |
+| Safe-Boot Firebase Auth (guest-to-email `uid` linking + Play Store account deletion) & Firestore sync | [`smart_firebase_kit`](https://github.com/Keshab1997/smart_firebase_kit) | `FirebaseSafeBoot.initialize()` (never crashes if `google-services.json` is absent), `SmartFirebaseAuthController`, `FirestoreUserStore` (450-op batch chunks) & `FirebaseAccountCard` (EN + বাংলা). |
+| Skeleton shimmer loader, empty states, offline/server error retry & declarative async view switcher | [`smart_state_views_kit`](https://github.com/Keshab1997/smart_state_views_kit) | Zero native plugins; `SmartAsyncState<T>`, `SmartSkeletonList` (`pumpAndSettle`-safe), `SmartEmptyStateView`, `SmartErrorRetryView` & `SmartAsyncStateView` (EN + বাংলা). |
+| Bangla-digit-safe (`০-৯` & `0-9`) number/currency formatters, India/BD phone & UPI validators | [`smart_form_inputs_kit`](https://github.com/Keshab1997/smart_form_inputs_kit) | `BanglaDigitCodec`, `BanglaSafeNumberInputFormatter`, `SmartValidators` (amount, phone, email, UPI) & quick-chip `SmartAmountField` / `SmartPhoneField` (EN + বাংলা). |
+| Bangla-safe debounced fuzzy search, persistent recent searches, date-range chips & sort sheet | [`smart_search_filter_kit`](https://github.com/Keshab1997/smart_search_filter_kit) | `SmartQueryMatcher` (`500` ↔ `৫০০`), `SmartSearchFilterController`, `SmartSearchBar`, `SmartDateFilterStrip` & `SmartSortBottomSheet` (EN + বাংলা). |
+| Play Store Prominent Disclosure rationale sheet & permanent-denial App Settings recovery | [`smart_permission_kit`](https://github.com/Keshab1997/smart_permission_kit) | `SmartPermissionController.ensureGranted(...)`, `CallbackPermissionGateway` / `FakePermissionGateway`, `PermissionRationaleSheet`, `PermissionSettingsRecoverySheet` & `PermissionSettingsTile` (EN + বাংলা). |
+| Searchable offline FAQ center, dismissible contextual quick-tip banners & 1-tap support card | [`smart_help_faq_kit`](https://github.com/Keshab1997/smart_help_faq_kit) | `HelpFaqController`, `FaqPresets.universalItems()`, `QuickTipBanner`, `HelpCenterScreen`, `SupportContactCard` (`mailto:` / `wa.me`) & `HelpSettingsTile` (EN + বাংলা). |
+| Play Store native Flexible In-App Update + GitHub Release & `v*` tag auto-updater (`quizbaaz` style) | [`smart_app_updater_kit`](https://github.com/Keshab1997/smart_app_updater_kit) | `SmartAppUpdaterController` (`playThenGitHub` hybrid mode, 6h GitHub cache, `arm64-v8a` `.apk` picker, Web-safe stub), `SmartUpdateBanner`, `SmartUpdateCenterScreen` & `UpdateSettingsTile` (EN + বাংলা). |
 | AI-First Play Store Feature Graphic (`1024×500`), Promo Posters & Screenshots (`1080×1920`) from real app screenshots | [`store_launch_kit`](https://github.com/Keshab1997/store_launch_kit) | Follow `AGENT_DESIGN_PLAYBOOK.md`: capture screens via `tool/local_screenshots.py` → `extract_app_brief.py` (auto theme colors + mascot prompts) → `generate_image(images=[screenshot])` → `store_launch_kit.py finalize` for exact Play Store dimensions. |
 | Firestore-backed admin API key pool (failover, cooldowns, health checks, admin UI) | [`admin_api_key_manager`](https://github.com/Keshab1997/admin_api_key_manager) | Shared Gemini / OpenRouter key rotation & management. |
 | Shared OCR + AI extraction pipeline | [`smart_ocr_ai_bridge`](https://github.com/Keshab1997/smart_ocr_ai_bridge) | Reusable OCR-to-AI bridge for scanner apps. |
-| 1-click new Flutter app template (pre-wired with `flutter-builder`, Agent Pack, `app_pulse_kit`, signing & Settings) | [`flutter-app-starter`](https://github.com/Keshab1997/flutter-app-starter) | Click **Use this template** → **Actions → Setup New App (1-Click)** to spin up a new app in ~30s. |
+| 1-click new Flutter app template (pre-wired 8 core kits + preset/per-kit selector for all 33 kits) | [`flutter-app-starter`](https://github.com/Keshab1997/flutter-app-starter) | Pre-wires 8 zero-plugin kits (`app_pulse_kit`, `smart_review_feedback`, `smart_crash_diagnostics_kit`, `smart_legal_consent_kit`, `smart_onboarding_kit`, `local_vault_backup`, `bangla_kit`, `smart_share_card`); **Actions → Setup New App (1-Click)** or `tool/setup_new_app.py --preset <universal_ux|finance_vault|scanner_ai|quiz_learning|ai_assistant|arcade_game|cloud_supabase|cloud_firebase|monetized_pro|all_kits> --kits ...` wires any extra kit + Android permissions/R8 rules. |
+
+### Picking kits by app type (for new apps & feature requests)
+
+When asked to build or extend an app, pick only the kits that match its domain
+and add them under `dependencies:` in `pubspec.yaml` (`git: url: https://github.com/Keshab1997/<package>.git`):
+
+- **Every app (zero native plugins, Web-preview & Play Store safe):** `app_pulse_kit`, `smart_review_feedback`, `smart_crash_diagnostics_kit`, `smart_legal_consent_kit`, `smart_onboarding_kit`, `local_vault_backup`, `bangla_kit`, `smart_share_card` (+ `smart_app_updater_kit` for zero-JSON Play Store Flexible In-App Updates & open-source GitHub `v*` tag/APK updates, plus `smart_state_views_kit`, `smart_help_faq_kit`, `smart_form_inputs_kit`, `smart_search_filter_kit`, `smart_permission_kit` whenever screens have async lists, forms, search, or runtime permissions).
+- **Finance / Khata / POS / Vault (`khoroch-diary`, `spendstory`, `smart-pos-app`, `Digital-Sabji-Khata`, `keepit`, `secret-calculator`):** add `smart_form_inputs_kit` + `smart_search_filter_kit` + `smart_state_views_kit` + `smart_app_lock_kit` + `smart_pdf_export_kit` + `smart_upi_qr_kit` + `smart_charts_stats_kit` + `smart_csv_whatsapp_kit` (+ `smart_notify_kit` for daily entry reminders, `LegalDomain.financial`).
+- **Scanner / Prescription / Document / OCR (`docify`, `prescription-scanner`, `AI-Image-Scan`, `image-to-text-flutter`):** add `smart_permission_kit` + `smart_state_views_kit` + `smart_image_prep_kit` + `smart_ocr_ai_bridge` + `admin_api_key_manager` + `smart_ai_chat_kit` + `smart_pdf_export_kit` (use `LegalDomain.medical` + `AiReportFlagButton` on medical/AI outputs; keep ML Kit R8 rules).
+- **AI Chat / Reply / Solver (`ReplyMate-AI`, `ai-scan-solve`):** add `admin_api_key_manager` + `smart_ai_chat_kit` + `smart_voice_speech_kit` (always wire `AiReportFlagButton` from `smart_legal_consent_kit` for Google Play Generative AI compliance).
+- **Quiz / Spoken English / Job Prep (`quizbaaz`, `SpeakEasy`, `GrammarBondhu`, `karmopath`):** add `smart_quiz_flashcard_kit` + `smart_streaks_gamify_kit` + `smart_voice_speech_kit` + `smart_charts_stats_kit` + `smart_notify_kit`.
+- **Cloud Login / Multi-Device Sync / Live Leaderboards:**
+  - **Prefer Supabase (zero `google-services.json` or Gradle setup):** add `smart_cloud_sync_kit` + `smart_supabase_kit` (includes Safe-Boot offline fallback, `SupabaseRlsTemplates` Postgres RLS SQL, and Play Store mandatory `delete_own_account` flow).
+  - **When Firebase / Firestore is already used (e.g. alongside `admin_api_key_manager`):** add `smart_cloud_sync_kit` + `smart_firebase_kit` (uses `FirebaseSafeBoot` so missing `google-services.json` never crashes, supports Guest → Email `uid` linking, and includes Play Store `deleteAccountAndCloudData`).
+- **Casual / Arcade Flutter Games (`kolkata-taxi-rush`, `metro-dash`, `ink-fight`):** add `smart_game_hud_kit` + `smart_streaks_gamify_kit` + `smart_ad_kit` + `smart_paywall_pro_kit` (+ `smart_supabase_kit` if global leaderboard is needed).
+- **Monetized / Freemium Pro apps:** add `smart_ad_kit` + `smart_paywall_pro_kit` (sync `onEntitlementChanged` → `adController.setAdFree` & `aiQuota.setUnlimited`, and wire `"ads_enabled"` in `pulse.json`).
 
 ## Ask the human before
 
@@ -333,7 +376,8 @@ dependencies):
   `fast.py push` দিয়ে সরাসরি `main`-এ push করুন।
 - **CI চালান ক্যাপ্টান** — worker শুধু DONE report দেন; batch শেষ হলে
   ক্যাপ্টান একবার CI চালায়।
-- **UI বদলালে ছবি দেখে যাচাই** — আগে `python3 tool/local_screenshots.py --shot <নাম>` (ফ্রি, সেকেন্ডে), দরকার হলে `python3 tool/see_screen.py`।
+- **UI বদলালে ছবি দেখে যাচাই** — `python3 tool/local_screenshots.py --shot <নাম>`
+  (ফ্রি, সেকেন্ডে, কোনো CI নয়)। `see_screen.py` CI চালায় — শুধু ক্যাপ্টান।
 - **agent আগে অনুমতি নেবে** — tag/release, secrets, store metadata, বা যা
   ফিরিয়ে আনা যায় না এমন কিছুর আগে।
 - এই ব্লকটা `install-agent-pack.sh` চালালে নিজে থেকেই update হয়; নিচের
